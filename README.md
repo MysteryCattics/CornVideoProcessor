@@ -1,8 +1,3 @@
-# CornVideoProcessor
-.crn files
-
-# The cli.py is the original source file. The C versions are AI translated python cli.
-
 # Corn Video Processor (CVP)
 
 Консольная утилита для шифрования видео в контейнер `.crn` и работы с плейлистами (zip-архивы с зашифрованными видео).
