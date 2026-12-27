@@ -2,9 +2,11 @@
 
 **Проект Corn Video Processor (CVP) переименован в AevProcessor.**
 
-AevProcessor — утилита обработки и шифрования видео для AevPlayer (Advanced Encrypted Video Player). Для проекта выбрано расширение `.aev`; его поддержка пока запланирована. Это объявление о переименовании не меняет текущий формат `.crn` и заголовки файлов. Документация ниже описывает существующую реализацию.
+AevProcessor — утилита обработки и шифрования видео для AevPlayer (Advanced Encrypted Video Player). В ветке `aev` используется расширение `.aev`.
 
-Консольная утилита для шифрования видео в контейнер `.crn` и работы с плейлистами (zip-архивы с зашифрованными видео).
+**Совместимость:** внутренние заголовки `CORNFORMAT` сохранены. Для обработки ранее созданного одиночного файла переименуйте его расширение в `.aev`; перешифрование не требуется. Старые zip-плейлисты можно читать без переименования файлов внутри архива. Имена Python-функций обновлены на `create_aev_v2` и `decrypt_aev*`; импортирующие их скрипты необходимо обновить.
+
+Консольная утилита для шифрования видео в контейнер `.aev` и работы с плейлистами (zip-архивы с зашифрованными видео).
 
 **Версия документации:** v2.1.0
 
@@ -18,7 +20,7 @@ AevProcessor — утилита обработки и шифрования ви�
 4. [Справочник CLI](#справочник-cli)
 5. [Режимы работы](#режимы-работы)
 6. [Плейлисты](#плейлисты)
-7. [Формат файла `.crn`](#формат-файла-crn)
+7. [Формат файла `.aev`](#формат-файла-aev)
 8. [Криптография](#криптография)
 9. [Python API](#python-api)
 10. [Коды возврата и ошибки](#коды-возврата-и-ошибки)
@@ -31,8 +33,8 @@ AevProcessor — утилита обработки и шифрования ви�
 
 ## Возможности
 
-- Шифрование `.mp4` → `.crn` алгоритмом **AES-256-GCM** (формат v2) с проверкой целостности.
-- Расшифровка `.crn` → `.mp4` с **автоопределением версии** формата (v1 legacy / v2).
+- Шифрование `.mp4` → `.aev` алгоритмом **AES-256-GCM** (формат v2) с проверкой целостности.
+- Расшифровка `.aev` → `.mp4` с **автоопределением версии** формата (v1 legacy / v2).
 - Опциональное перекодирование видео через **FFmpeg** (H.264 + AAC) перед шифрованием.
 - **Плейлисты**: упаковка нескольких видео в zip с `playlist.json`, просмотр содержимого и пакетная расшифровка.
 - Индивидуальные пароли для каждого видео в плейлисте.
@@ -79,10 +81,10 @@ ffmpeg -version
 Запуск:
 
 ```bash
-python cvp.py -h
+python cli.py -h
 ```
 
-> В примерах ниже используется короткая запись `cvp ...`. Если вы не создавали алиас или исполняемый файл, подставляйте `python cvp.py ...`.
+> Команды ниже запускаются из каталога проекта через `python cli.py`.
 
 ---
 
@@ -90,19 +92,19 @@ python cvp.py -h
 
 ```bash
 # 1. Зашифровать видео
-cvp -i movie.mp4 -p "s3cr3t" -o movie.crn
+python cli.py -i movie.mp4 -p "s3cr3t" -o movie.aev
 
 # 2. Расшифровать обратно
-cvp -i movie.crn -p "s3cr3t" -o restored.mp4
+python cli.py -i movie.aev -p "s3cr3t" -o restored.mp4
 
 # 3. Собрать плейлист из нескольких видео
-cvp -c playlist.zip -f a.mp4 b.mp4 c.mp4 -p "s3cr3t" --name "Мой плейлист"
+python cli.py -c playlist.zip -f a.mp4 b.mp4 c.mp4 -p "s3cr3t" --name "Мой плейлист"
 
 # 4. Посмотреть содержимое плейлиста
-cvp -l playlist.zip
+python cli.py -l playlist.zip
 
 # 5. Расшифровать весь плейлист в папку
-cvp -l playlist.zip -p "s3cr3t" -o ./videos
+python cli.py -l playlist.zip -p "s3cr3t" -o ./videos
 ```
 
 ---
@@ -110,22 +112,22 @@ cvp -l playlist.zip -p "s3cr3t" -o ./videos
 ## Справочник CLI
 
 ```
-cvp -i <input> -o <output> [-p <password>] [-n]
-cvp -l <playlist.zip> [-p <password>] [-o <output_dir>]
-cvp -c <playlist.zip> -f <file> [<file> ...] [-p <password>] [--name <name>]
+python cli.py -i <input> -o <output> [-p <password>] [-n]
+python cli.py -l <playlist.zip> [-p <password>] [-o <output_dir>]
+python cli.py -c <playlist.zip> -f <file> [<file> ...] [-p <password>] [--name <name>]
     [--embed-password] [-n]
-cvp -h | -v
+python cli.py -h | -v
 ```
 
 | Флаг | Длинная форма | Аргумент | Описание |
 |---|---|---|---|
 | `-p` | `--password` | строка | Пароль шифрования / расшифровки. Если не указан, используется пароль по умолчанию (с предупреждением). |
-| `-i` | `--input` | путь | Входной файл (`.mp4` или `.crn`). |
-| `-o` | `--output` | путь | Выходной файл (`.crn` или `.mp4`). В режиме `-l` — **папка** для расшифрованных видео. |
+| `-i` | `--input` | путь | Входной файл (`.mp4` или `.aev`). |
+| `-o` | `--output` | путь | Выходной файл (`.aev` или `.mp4`). В режиме `-l` — **папка** для расшифрованных видео. |
 | `-n` | `--no-convert` | — | Не перекодировать видео через FFmpeg перед шифрованием. |
 | `-l` | `--list` | zip | Открыть плейлист. Без `-o` — показать список, с `-o` — расшифровать всё. |
 | `-c` | `--create-playlist` | zip | Создать плейлист из файлов, указанных в `-f`. |
-| `-f` | `--files` | файлы | Один или несколько `.mp4` / `.crn` для `-c`. |
+| `-f` | `--files` | файлы | Один или несколько `.mp4` / `.aev` для `-c`. |
 | | `--name` | строка | Имя плейлиста (по умолчанию — имя zip-файла без расширения). |
 | | `--embed-password` | — | Записать пароль в `playlist.json` (открытым текстом). |
 | `-h` | `--help` | — | Показать справку. |
@@ -147,10 +149,10 @@ cvp -h | -v
 
 ## Режимы работы
 
-### Шифрование одного файла (`.mp4` → `.crn`)
+### Шифрование одного файла (`.mp4` → `.aev`)
 
 ```bash
-cvp -i input.mp4 -p "s3cr3t" -o output.crn
+python cli.py -i input.mp4 -p "s3cr3t" -o output.aev
 ```
 
 Что происходит:
@@ -162,15 +164,15 @@ cvp -i input.mp4 -p "s3cr3t" -o output.crn
 Быстрое шифрование без перекодирования:
 
 ```bash
-cvp -i input.mp4 -p "s3cr3t" -o output.crn -n
+python cli.py -i input.mp4 -p "s3cr3t" -o output.aev -n
 ```
 
-> Расширения проверяются по имени файла (без учёта регистра): вход должен заканчиваться на `.mp4`, выход — на `.crn`.
+> Расширения проверяются по имени файла (без учёта регистра): вход должен заканчиваться на `.mp4`, выход — на `.aev`.
 
-### Расшифровка одного файла (`.crn` → `.mp4`)
+### Расшифровка одного файла (`.aev` → `.mp4`)
 
 ```bash
-cvp -i output.crn -p "s3cr3t" -o restored.mp4
+python cli.py -i output.aev -p "s3cr3t" -o restored.mp4
 ```
 
 Версия формата определяется автоматически по заголовку:
@@ -190,15 +192,15 @@ cvp -i output.crn -p "s3cr3t" -o restored.mp4
 
 Плейлист — это обычный zip-архив, внутри которого лежат:
 
-- один или несколько файлов `.crn`;
+- один или несколько файлов `.aev`;
 - файл `playlist.json` с описанием.
 
 ```
 playlist.zip
 ├── playlist.json
-├── video1.crn
-├── video2.crn
-└── video3.crn
+├── video1.aev
+├── video2.aev
+└── video3.aev
 ```
 
 ### Формат `playlist.json`
@@ -207,9 +209,9 @@ playlist.zip
 {
   "name": "playlist",
   "files": [
-    { "filename": "video1.crn", "password": "telegram" },
-    { "filename": "video2.crn", "password": "tasswordp" },
-    { "filename": "video3.crn" }
+    { "filename": "video1.aev", "password": "telegram" },
+    { "filename": "video2.aev", "password": "tasswordp" },
+    { "filename": "video3.aev" }
   ]
 }
 ```
@@ -218,7 +220,7 @@ playlist.zip
 |---|---|---|---|
 | `name` | строка | нет | Отображаемое имя плейлиста. Если нет — имя zip-файла. |
 | `files` | массив | **да** | Список записей о видео. |
-| `files[].filename` | строка | **да** | Имя `.crn` файла внутри архива. |
+| `files[].filename` | строка | **да** | Имя `.aev` файла внутри архива. |
 | `files[].password` | строка | нет | Пароль к этому файлу. Если нет — используется `-p`. |
 
 Кодировка JSON: UTF-8 (BOM допускается).
@@ -227,26 +229,26 @@ playlist.zip
 
 ```bash
 # Один пароль для всех, без записи в JSON
-cvp -c playlist.zip -f a.mp4 b.mp4 -p "s3cr3t"
+python cli.py -c playlist.zip -f a.mp4 b.mp4 -p "s3cr3t"
 
 # С записью пароля в JSON (удобно, но небезопасно)
-cvp -c playlist.zip -f a.mp4 b.mp4 -p "s3cr3t" --embed-password
+python cli.py -c playlist.zip -f a.mp4 b.mp4 -p "s3cr3t" --embed-password
 
 # С именем плейлиста
-cvp -c playlist.zip -f a.mp4 b.mp4 -p "s3cr3t" --name "Лекции"
+python cli.py -c playlist.zip -f a.mp4 b.mp4 -p "s3cr3t" --name "Лекции"
 
-# Смесь: .mp4 шифруется, .crn добавляется как есть
-cvp -c playlist.zip -f new.mp4 old.crn -p "s3cr3t"
+# Смесь: .mp4 шифруется, .aev добавляется как есть
+python cli.py -c playlist.zip -f new.mp4 old.aev -p "s3cr3t"
 
 # Без перекодирования FFmpeg
-cvp -c playlist.zip -f a.mp4 b.mp4 -p "s3cr3t" -n
+python cli.py -c playlist.zip -f a.mp4 b.mp4 -p "s3cr3t" -n
 ```
 
 Правила:
 
-- `.mp4` шифруется паролем из `-p` в `.crn` (v2) и кладётся в архив без сжатия (зашифрованные данные не сжимаются).
-- `.crn` добавляется без изменений. Если указан `--embed-password`, в JSON записывается значение `-p`, даже если оно не подходит к этому файлу.
-- Имя файла в архиве — это имя исходника с расширением `.crn`. Два файла с одинаковым именем (например, `a.mp4` и `a.crn`) вызовут ошибку.
+- `.mp4` шифруется паролем из `-p` в `.aev` (v2) и кладётся в архив без сжатия (зашифрованные данные не сжимаются).
+- `.aev` добавляется без изменений. Если указан `--embed-password`, в JSON записывается значение `-p`, даже если оно не подходит к этому файлу.
+- Имя файла в архиве — это имя исходника с расширением `.aev`. Два файла с одинаковым именем (например, `a.mp4` и `a.aev`) вызовут ошибку.
 - Любой другой тип файла вызывает ошибку.
 - При любой ошибке недописанный zip удаляется.
 
@@ -255,8 +257,8 @@ cvp -c playlist.zip -f a.mp4 b.mp4 -p "s3cr3t" -n
 Нужно, когда у видео **разные пароли**:
 
 ```bash
-cvp -i a.mp4 -p "pass1" -o a.crn
-cvp -i b.mp4 -p "pass2" -o b.crn
+python cli.py -i a.mp4 -p "pass1" -o a.aev
+python cli.py -i b.mp4 -p "pass2" -o b.aev
 ```
 
 Затем создайте `playlist.json`:
@@ -265,8 +267,8 @@ cvp -i b.mp4 -p "pass2" -o b.crn
 {
   "name": "Разные пароли",
   "files": [
-    { "filename": "a.crn", "password": "pass1" },
-    { "filename": "b.crn", "password": "pass2" }
+    { "filename": "a.aev", "password": "pass1" },
+    { "filename": "b.aev", "password": "pass2" }
   ]
 }
 ```
@@ -274,22 +276,22 @@ cvp -i b.mp4 -p "pass2" -o b.crn
 И упакуйте:
 
 ```bash
-zip playlist.zip playlist.json a.crn b.crn
+zip playlist.zip playlist.json a.aev b.aev
 ```
 
 ### Просмотр плейлиста
 
 ```bash
-cvp -l playlist.zip
+python cli.py -l playlist.zip
 ```
 
 Пример вывода:
 
 ```
 Playlist: playlist (3 files)
-  1. video1.crn (10485760 bytes, password: yes)
-  2. video2.crn (8388608 bytes, password: yes)
-  3. video3.crn (5242880 bytes, password: no)
+  1. video1.aev (10485760 bytes, password: yes)
+  2. video2.aev (8388608 bytes, password: yes)
+  3. video3.aev (5242880 bytes, password: no)
 ```
 
 Сами пароли не печатаются, показывается только факт наличия. Ничего не расшифровывается и не записывается на диск.
@@ -297,8 +299,8 @@ Playlist: playlist (3 files)
 ### Расшифровка плейлиста
 
 ```bash
-cvp -l playlist.zip -o ./videos
-cvp -l playlist.zip -p "s3cr3t" -o ./videos
+python cli.py -l playlist.zip -o ./videos
+python cli.py -l playlist.zip -p "s3cr3t" -o ./videos
 ```
 
 Для каждой записи:
@@ -311,13 +313,13 @@ cvp -l playlist.zip -p "s3cr3t" -o ./videos
 
 - Ошибка одной записи **не прерывает** обработку остальных. В конце выводится число ошибок и код возврата `1`.
 - Если расшифровка не удалась, частично записанный `.mp4` удаляется.
-- Если у двух записей совпадают имена без расширения (например, `dir1/a.crn` и `dir2/a.crn`), второй результат перезапишет первый.
+- Если у двух записей совпадают имена без расширения (например, `dir1/a.aev` и `dir2/a.aev`), второй результат перезапишет первый.
 
 ### Типичные сообщения при обработке плейлиста
 
 | Сообщение | Причина |
 |---|---|
-| `не найден в архиве` | В `playlist.json` указан файл, которого нет в zip (например, опечатка `videi2.crn`). |
+| `не найден в архиве` | В `playlist.json` указан файл, которого нет в zip (например, опечатка `videi2.aev`). |
 | `запись без filename` | Элемент `files` не объект или в нём нет `filename`. |
 | `неверный пароль или файл был изменён` | Неправильный пароль или повреждённый файл. |
 | `В архиве нет playlist.json` | Нет файла описания. |
@@ -327,7 +329,7 @@ cvp -l playlist.zip -p "s3cr3t" -o ./videos
 
 ---
 
-## Формат файла `.crn`
+## Формат файла `.aev`
 
 ### v2 (текущий)
 
@@ -379,20 +381,20 @@ cvp -l playlist.zip -p "s3cr3t" -o ./videos
 
 ## Python API
 
-Файл `cvp.py` можно импортировать как модуль.
+Файл `cli.py` можно импортировать как модуль.
 
 ```python
-import cvp
+import cli
 ```
 
 ### Шифрование и расшифровка
 
 | Функция | Описание |
 |---|---|
-| `create_crn_v2(mp4_path, output_path, password) -> str` | Шифрует файл в `.crn` v2 (без FFmpeg). |
-| `decrypt_crn_v2(crn_path, output_path, password) -> str` | Расшифровывает файл v2. |
-| `decrypt_crn_v1_legacy(crn_path, output_path, password) -> str` | Расшифровывает файл v1. |
-| `decrypt_crn(crn_path, output_path, password) -> str` | Определяет версию по заголовку и вызывает нужную функцию. |
+| `create_aev_v2(mp4_path, output_path, password) -> str` | Шифрует файл в `.aev` v2 (без FFmpeg). |
+| `decrypt_aev_v2(aev_path, output_path, password) -> str` | Расшифровывает файл v2. |
+| `decrypt_aev_v1_legacy(aev_path, output_path, password) -> str` | Расшифровывает файл v1. |
+| `decrypt_aev(aev_path, output_path, password) -> str` | Определяет версию по заголовку и вызывает нужную функцию. |
 | `encrypt_mp4(input_path, output_path, password, no_convert=False) -> str` | Перекодирует через FFmpeg (если не `no_convert`) и шифрует. |
 
 ### Плейлисты
@@ -405,16 +407,16 @@ import cvp
 ### Примеры
 
 ```python
-import cvp
+import cli
 
 # Шифрование
-cvp.encrypt_mp4("movie.mp4", "movie.crn", "s3cr3t", no_convert=True)
+cli.encrypt_mp4("movie.mp4", "movie.aev", "s3cr3t", no_convert=True)
 
 # Расшифровка
-cvp.decrypt_crn("movie.crn", "restored.mp4", "s3cr3t")
+cli.decrypt_aev("movie.aev", "restored.mp4", "s3cr3t")
 
 # Создание плейлиста
-cvp.create_playlist(
+cli.create_playlist(
     "playlist.zip",
     ["a.mp4", "b.mp4"],
     password="s3cr3t",
@@ -423,7 +425,7 @@ cvp.create_playlist(
 )
 
 # Расшифровка плейлиста
-errors = cvp.process_playlist("playlist.zip", "./videos", fallback_password="s3cr3t")
+errors = cli.process_playlist("playlist.zip", "./videos", fallback_password="s3cr3t")
 print("Ошибок:", errors)
 ```
 
@@ -459,8 +461,8 @@ print("Ошибок:", errors)
 **Формат v1.** AES-CFB без MAC: при подмене данных ошибка не будет обнаружена. Перешифруйте такие файлы в v2:
 
 ```bash
-cvp -i old.crn -p "pass" -o tmp.mp4
-cvp -i tmp.mp4 -p "pass" -o new.crn -n
+python cli.py -i old.aev -p "pass" -o tmp.mp4
+python cli.py -i tmp.mp4 -p "pass" -o new.aev -n
 ```
 
 **Zip-slip.** Файлы из плейлиста не извлекаются по путям из архива: каждый копируется во временный файл, а имя результата строится только из имени без каталогов.
@@ -490,10 +492,10 @@ cvp -i tmp.mp4 -p "pass" -o new.crn -n
 Проверьте пароль и регистр символов. Если пароль не указывался при шифровании, расшифровывайте тоже без `-p`.
 
 **`Неизвестный формат файла`**
-Файл не является `.crn` v1/v2 или повреждён в начале.
+Файл не является `.aev` v1/v2 или повреждён в начале.
 
 **`Неподдерживаемая комбинация форматов`**
-Допустимо только `.mp4 → .crn` и `.crn → .mp4`. Проверьте расширения в `-i` и `-o`.
+Допустимо только `.mp4 → .aev` и `.aev → .mp4`. Проверьте расширения в `-i` и `-o`.
 
 **Видео из плейлиста «не найден в архиве»**
 Имя в `playlist.json` не совпадает с именем в zip. Проверьте опечатки: `unzip -l playlist.zip`.

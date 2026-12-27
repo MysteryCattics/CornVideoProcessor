@@ -70,9 +70,9 @@ def _derive_key(password: str, salt: bytes, key_len: int = 32) -> bytes:
 
 # ── V2: шифрование (AES-256-GCM) ───────────────────────────────────────────────
 
-def create_crn_v2(mp4_path: str, output_path: str, password: str) -> str:
+def create_aev_v2(mp4_path: str, output_path: str, password: str) -> str:
     """
-    Шифрует MP4 → .crn (формат v2, AES-256-GCM).
+    Шифрует MP4 → .aev (формат v2, AES-256-GCM).
     Структура файла:
         HEADER_V2 | salt(32) | nonce(12) | ciphertext+tag
     """
@@ -103,16 +103,16 @@ def create_crn_v2(mp4_path: str, output_path: str, password: str) -> str:
     return output_path
 
 
-def decrypt_crn_v2(crn_path: str, output_path: str, password: str) -> str:
-    """Расшифровывает .crn (формат v2) → MP4."""
+def decrypt_aev_v2(aev_path: str, output_path: str, password: str) -> str:
+    """Расшифровывает .aev (формат v2) → MP4."""
     password = _resolve_password(password)
 
-    if not os.path.isfile(crn_path):
-        raise FileNotFoundError(f"Файл не найден: {crn_path}")
+    if not os.path.isfile(aev_path):
+        raise FileNotFoundError(f"Файл не найден: {aev_path}")
 
     _ensure_dir(output_path)
 
-    with open(crn_path, "rb") as f:
+    with open(aev_path, "rb") as f:
         header = f.read(len(HEADER_V2))
         if header != HEADER_V2:
             raise ValueError("Неверный заголовок v2.")
@@ -150,7 +150,7 @@ def decrypt_crn_v2(crn_path: str, output_path: str, password: str) -> str:
 
 # ── V1 legacy: только расшифровка (AES-CFB, без MAC) ───────────────────────────
 
-def decrypt_crn_v1_legacy(crn_path: str, output_path: str, password: str) -> str:
+def decrypt_aev_v1_legacy(aev_path: str, output_path: str, password: str) -> str:
     """
     Расшифровывает файл старого формата v1 (AES-256-CFB, без MAC).
     Целостность данных НЕ гарантируется.
@@ -163,7 +163,7 @@ def decrypt_crn_v1_legacy(crn_path: str, output_path: str, password: str) -> str
     _ensure_dir(output_path)
     password = _resolve_password(password)
 
-    with open(crn_path, "rb") as f:
+    with open(aev_path, "rb") as f:
         f.read(len(HEADER_V1))  # пропустить заголовок
 
         salt = f.read(_V1_SALT_LEN)
@@ -192,19 +192,19 @@ def decrypt_crn_v1_legacy(crn_path: str, output_path: str, password: str) -> str
 
 # ── Диспетчер расшифровки (автоопределение версии) ──────────────────────────────
 
-def decrypt_crn(crn_path: str, output_path: str, password: str) -> str:
+def decrypt_aev(aev_path: str, output_path: str, password: str) -> str:
     """Определяет формат (v1 / v2) по заголовку и вызывает нужный декриптор."""
-    if not os.path.isfile(crn_path):
-        raise FileNotFoundError(f"Файл не найден: {crn_path}")
+    if not os.path.isfile(aev_path):
+        raise FileNotFoundError(f"Файл не найден: {aev_path}")
 
-    with open(crn_path, "rb") as f:
+    with open(aev_path, "rb") as f:
         peeked = f.read(max(len(HEADER_V1), len(HEADER_V2)))
 
     if peeked[:len(HEADER_V2)] == HEADER_V2:
-        return decrypt_crn_v2(crn_path, output_path, password)
+        return decrypt_aev_v2(aev_path, output_path, password)
 
     if peeked[:len(HEADER_V1)] == HEADER_V1:
-        return decrypt_crn_v1_legacy(crn_path, output_path, password)
+        return decrypt_aev_v1_legacy(aev_path, output_path, password)
 
     raise ValueError(
         "Неизвестный формат файла. Ожидался заголовок CORNFORMATv1 или ---CORNFORMAT-v2---."
@@ -215,7 +215,7 @@ def decrypt_crn(crn_path: str, output_path: str, password: str) -> str:
 
 def encrypt_mp4(input_path: str, output_path: str, password: str,
                 no_convert: bool = False) -> str:
-    """MP4 → (FFmpeg re-encode, опционально) → .crn v2."""
+    """MP4 → (FFmpeg re-encode, опционально) → .aev v2."""
     temp_mp4_path: str | None = None
     try:
         target_mp4 = input_path
@@ -235,21 +235,21 @@ def encrypt_mp4(input_path: str, output_path: str, password: str,
             )
             target_mp4 = temp_mp4_path
 
-        return create_crn_v2(target_mp4, output_path, password)
+        return create_aev_v2(target_mp4, output_path, password)
     finally:
         if temp_mp4_path and os.path.exists(temp_mp4_path):
             os.remove(temp_mp4_path)
 
 
-# ── Плейлисты (zip с .crn + playlist.json) ─────────────────────────────────────
+# ── Плейлисты (zip с .aev + playlist.json) ─────────────────────────────────────
 
 def create_playlist(zip_path: str, inputs: list[str], password: str = "",
                     name: str | None = None, embed_password: bool = False,
                     no_convert: bool = False) -> str:
     """
     Создаёт zip-плейлист.
-      .mp4 в inputs → шифруется паролем `password` в .crn v2
-      .crn в inputs → кладётся как есть
+      .mp4 в inputs → шифруется паролем `password` в .aev v2
+      .aev в inputs → кладётся как есть
     embed_password=True → пароль записывается в playlist.json (открытым текстом!).
     """
     if not inputs:
@@ -272,28 +272,28 @@ def create_playlist(zip_path: str, inputs: list[str], password: str = "",
             for src in inputs:
                 stem, ext = os.path.splitext(os.path.basename(src))
                 ext = ext.lower()
-                crn_name = stem + ".crn"
+                aev_name = stem + ".aev"
 
-                if crn_name.lower() in seen:
-                    raise ValueError(f"Дублирующееся имя в плейлисте: {crn_name}")
-                seen.add(crn_name.lower())
+                if aev_name.lower() in seen:
+                    raise ValueError(f"Дублирующееся имя в плейлисте: {aev_name}")
+                seen.add(aev_name.lower())
 
                 if ext == ".mp4":
-                    crn_path = os.path.join(tmp, crn_name)
-                    encrypt_mp4(src, crn_path, password, no_convert)
-                elif ext == ".crn":
-                    crn_path = src
+                    aev_path = os.path.join(tmp, aev_name)
+                    encrypt_mp4(src, aev_path, password, no_convert)
+                elif ext == ".aev":
+                    aev_path = src
                 else:
                     raise ValueError(f"Неподдерживаемый тип файла: {src}")
 
                 # Зашифрованные данные не сжимаются — храним без сжатия
-                zf.write(crn_path, crn_name, compress_type=zipfile.ZIP_STORED)
+                zf.write(aev_path, aev_name, compress_type=zipfile.ZIP_STORED)
 
-                entry = {"filename": crn_name}
+                entry = {"filename": aev_name}
                 if embed_password:
                     entry["password"] = password
                 entries.append(entry)
-                print(f"  + {crn_name}")
+                print(f"  + {aev_name}")
 
             meta = {"name": name, "files": entries}
             zf.writestr(
@@ -312,8 +312,8 @@ def create_playlist(zip_path: str, inputs: list[str], password: str = "",
 def process_playlist(zip_path: str, output_dir: str | None = None,
                      fallback_password: str = "") -> int:
     """
-    Обрабатывает zip-плейлист: внутри .crn файлы и playlist.json вида
-        {"name": "...", "files": [{"filename": "a.crn", "password": "..."}]}
+    Обрабатывает zip-плейлист: внутри .aev файлы и playlist.json вида
+        {"name": "...", "files": [{"filename": "a.aev", "password": "..."}]}
 
     output_dir=None → только показать содержимое.
     Иначе расшифровать каждый файл в <output_dir>/<имя>.mp4.
@@ -380,12 +380,12 @@ def process_playlist(zip_path: str, output_dir: str | None = None,
             out_path = os.path.join(output_dir, stem + ".mp4")
             password = entry.get("password") or fallback_password
 
-            tmp_fd, tmp_crn = tempfile.mkstemp(suffix=".crn")
+            tmp_fd, tmp_aev = tempfile.mkstemp(suffix=".aev")
             os.close(tmp_fd)
             try:
-                with zf.open(info) as src, open(tmp_crn, "wb") as dst:
+                with zf.open(info) as src, open(tmp_aev, "wb") as dst:
                     shutil.copyfileobj(src, dst)
-                decrypt_crn(tmp_crn, out_path, password)
+                decrypt_aev(tmp_aev, out_path, password)
                 print(f"  {idx}. {filename} → \033[32m{out_path}\033[0m")
             except Exception as e:
                 print(f"  {idx}. {filename} — \033[31mошибка: {e}\033[0m")
@@ -393,8 +393,8 @@ def process_playlist(zip_path: str, output_dir: str | None = None,
                     os.remove(out_path)
                 errors += 1
             finally:
-                if os.path.exists(tmp_crn):
-                    os.remove(tmp_crn)
+                if os.path.exists(tmp_aev):
+                    os.remove(tmp_aev)
 
     return errors
 
@@ -403,7 +403,7 @@ def process_playlist(zip_path: str, output_dir: str | None = None,
 
 def main() -> None:
     parser = argparse.ArgumentParser(
-        description="Corn Video Processor (CVP)",
+        description="AevProcessor",
         add_help=False,
     )
     parser.add_argument("-p", "--password", type=str, default="", help="Password")
@@ -415,7 +415,7 @@ def main() -> None:
     parser.add_argument("-c", "--create-playlist", type=str, metavar="PLAYLIST_ZIP",
                         help="Create a playlist zip from files given with -f")
     parser.add_argument("-f", "--files", nargs="+", metavar="FILE",
-                        help="Input .mp4/.crn files for --create-playlist")
+                        help="Input .mp4/.aev files for --create-playlist")
     parser.add_argument("--name", type=str, default=None, help="Playlist name")
     parser.add_argument("--embed-password", action="store_true",
                         help="Store the password in playlist.json (plain text!)")
@@ -424,9 +424,9 @@ def main() -> None:
 
     help_text = f"""
 Usage:
-  cvp -i <input_file> -p <password> -o <output_file>
-  cvp -l <playlist.zip> [-p <password>] [-o <output_dir>]
-  cvp -c <playlist.zip> -f <file1> <file2> ... -p <password> [--embed-password]
+  python cli.py -i <input_file> -p <password> -o <output_file>
+  python cli.py -l <playlist.zip> [-p <password>] [-o <output_dir>]
+  python cli.py -c <playlist.zip> -f <file1> <file2> ... -p <password> [--embed-password]
 
 Options:
   -p, --password         Password for encryption/decryption (required for v2).
@@ -437,7 +437,7 @@ Options:
                          Without -o: show contents.
                          With -o <dir>: decrypt all videos into <dir>.
   -c, --create-playlist  Create a playlist .zip from the files given with -f.
-  -f, --files            .mp4 (encrypted on the fly) or .crn (added as is).
+  -f, --files            .mp4 (encrypted on the fly) or .aev (added as is).
       --name             Playlist name (default: zip file name).
       --embed-password   Write the password into playlist.json (plain text!).
                          Without it, pass -p when opening the playlist.
@@ -445,15 +445,15 @@ Options:
   -v, --version          Show the current version ({version}).
 
 Formats:
-  .mp4 → .crn   Encrypt (always writes v2 format: AES-256-GCM).
-  .crn → .mp4   Decrypt (auto-detects v1 legacy or v2).
+  .mp4 → .aev   Encrypt (always writes v2 format: AES-256-GCM).
+  .aev → .mp4   Decrypt (auto-detects v1 legacy or v2).
 
 Examples:
-  cvp -i input.mp4 -p "s3cr3t" -o output.crn
-  cvp -i output.crn -p "s3cr3t" -o restored.mp4
-  cvp -c playlist.zip -f a.mp4 b.mp4 -p "s3cr3t" --name "My playlist"
-  cvp -l playlist.zip
-  cvp -l playlist.zip -p "s3cr3t" -o ./videos
+  python cli.py -i input.mp4 -p "s3cr3t" -o output.aev
+  python cli.py -i output.aev -p "s3cr3t" -o restored.mp4
+  python cli.py -c playlist.zip -f a.mp4 b.mp4 -p "s3cr3t" --name "My playlist"
+  python cli.py -l playlist.zip
+  python cli.py -l playlist.zip -p "s3cr3t" -o ./videos
 
 \033[33mWarning:\033[0m If no password is given, a default one is used — the file is NOT protected!
 \033[33mWarning:\033[0m FFmpeg is REQUIRED for video conversion (unless -n is used).
@@ -519,8 +519,8 @@ Examples:
     password = args.password
     no_convert = args.no_convert
 
-    # ── РЕЖИМ 1: Шифрование (MP4 → CRN v2) ─────────────────────────────────────
-    if input_file.lower().endswith(".mp4") and output_file.lower().endswith(".crn"):
+    # ── РЕЖИМ 1: Шифрование (MP4 → AEV v2) ─────────────────────────────────────
+    if input_file.lower().endswith(".mp4") and output_file.lower().endswith(".aev"):
         try:
             encrypt_mp4(input_file, output_file, password, no_convert)
             print(f"\033[32mSuccess:\033[0m Файл зашифрован (v2) → {output_file}")
@@ -531,10 +531,10 @@ Examples:
             print(f"\033[31mError:\033[0m {e}")
             sys.exit(1)
 
-    # ── РЕЖИМ 2: Расшифровка (CRN → MP4, автодетект v1/v2) ─────────────────────
-    elif input_file.lower().endswith(".crn") and output_file.lower().endswith(".mp4"):
+    # ── РЕЖИМ 2: Расшифровка (AEV → MP4, автодетект v1/v2) ─────────────────────
+    elif input_file.lower().endswith(".aev") and output_file.lower().endswith(".mp4"):
         try:
-            decrypt_crn(input_file, output_file, password)
+            decrypt_aev(input_file, output_file, password)
             print(f"\033[32mSuccess:\033[0m Файл расшифрован → {output_file}")
         except ValueError as e:
             print(f"\033[31mDecryption Error:\033[0m {e}")
@@ -549,7 +549,7 @@ Examples:
     else:
         print(
             "\033[31mError:\033[0m Неподдерживаемая комбинация форматов. "
-            "Используйте .mp4 → .crn или .crn → .mp4."
+            "Используйте .mp4 → .aev или .aev → .mp4."
         )
         sys.exit(1)
 
